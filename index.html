@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Табель — учёт по QR</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f1f5f9;color:#0f172a;min-height:100vh}
+header{background:#0f172a;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10}
+header h1{font-size:20px;font-weight:700;flex:1}
+nav{display:flex;background:#1e293b}
+nav button{flex:1;padding:12px 4px;background:none;border:none;color:#94a3b8;font-size:14px;cursor:pointer;border-bottom:3px solid transparent}
+nav button.active{color:#fff;border-bottom-color:#3b82f6;background:#0f172a}
+main{max-width:860px;margin:0 auto;padding:16px}
+section{display:none}
+section.active{display:block}
+.card{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h2{font-size:17px;margin-bottom:12px}
+button{font-family:inherit;cursor:pointer}
+.btn{background:#3b82f6;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:15px}
+.btn.green{background:#16a34a}.btn.red{background:#dc2626}.btn.gray{background:#64748b}
+.btn.small{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.5}
+input,select{font-family:inherit;font-size:15px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:#64748b;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+th,td{padding:8px 6px;border-bottom:1px solid #e2e8f0;text-align:left}
+th{color:#64748b;font-size:12px;text-transform:uppercase}
+td .del,td .edit{background:none;border:none;font-size:16px;padding:2px 4px}
+.st-late{color:#dc2626;font-weight:600}.st-over{color:#2563eb;font-weight:600}.st-ok{color:#16a34a}.st-edited{color:#b45309;font-style:italic}
+#video{width:100%;max-width:420px;border-radius:12px;background:#000;display:none}
+#scanner{display:none}
+.badge-ok{background:#dcfce7;color:#166534;border-radius:8px;padding:10px 12px;margin:10px 0}
+.today-list li{padding:6px 0;border-bottom:1px solid #f1f5f9;list-style:none}
+.fab{position:fixed;bottom:20px;right:20px;width:56px;height:56px;border-radius:50%;background:#3b82f6;color:#fff;font-size:26px;border:none;box-shadow:0 4px 12px rgba(0,0,0,.25);z-index:20}
+.toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:12px 20px;border-radius:10px;max-width:90vw;z-index:50;animation:fadeIn .2s}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+summary-list{display:block}
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:10px}
+.summary-grid .cell{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px}
+.summary-grid .num{font-size:20px;font-weight:700}
+#installBtn{display:none;background:#3b82f6;color:#fff;border:none;border-radius:8px;padding:8px 14px}
+@media print{body *{visibility:hidden}#printArea,#printArea *{visibility:visible}#printArea{position:absolute;top:0;left:0}}
+#printArea{display:none}
+@media print{#printArea{display:block}}
+</style>
+</head>
+<body>
+<header><h1>📋 Табель</h1><button id="installBtn">⬇ Установить</button></header>
+<nav>
+  <button class="active" data-tab="mark">Отметка</button>
+  <button data-tab="journal">Журнал</button>
+  <button data-tab="staff">Сотрудники</button>
+  <button data-tab="backup">Копия</button>
+</nav>
+<main>
+
+<!-- ОТМЕТКА -->
+<section id="tab-mark" class="active">
+  <div class="card">
+    <h2>Отметить по QR-коду</h2>
+    <div id="scanner">
+      <video id="video" autoplay playsinline muted></video>
+      <div class="row" style="margin-top:10px">
+        <button class="btn red" id="stopCam">⏹ Стоп</button>
+        <span class="muted">Наведите камеру на QR-код сотрудника</span>
+      </div>
+    </div>
+    <div id="camOff">
+      <button class="btn" id="startCam">📷 Включить камеру</button>
+      <p class="muted" style="margin-top:8px">Если камера недоступна — отметьте кодом вручную ниже.</p>
+    </div>
+    <hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0">
+    <div class="row">
+      <input id="manualCode" placeholder="Код сотрудника, напр. EMP-482913" style="flex:1;min-width:180px;text-transform:uppercase">
+      <button class="btn green" id="manualBtn">Отметить</button>
+    </div>
+    <div id="markResult"></div>
+  </div>
+  <div class="card">
+    <h2>Отметки за сегодня</h2>
+    <ul class="today-list" id="todayList"></ul>
+  </div>
+</section>
+
+<!-- ЖУРНАЛ -->
+<section id="tab-journal">
+  <div class="card">
+    <h2>Журнал отметок</h2>
+    <div class="row">
+      <label class="muted">С</label><input type="date" id="fFrom">
+      <label class="muted">По</label><input type="date" id="fTo">
+      <select id="fEmp"><option value="">Все сотрудники</option></select>
+      <button class="btn small" id="fShow">Показать</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn green" id="expXlsx">⬇ Экспорт Excel (.xlsx)</button>
+      <button class="btn gray" id="expCsv">⬇ CSV</button>
+      <button class="btn gray small" id="addAbsence">+ Отпуск / Больничный</button>
+    </div>
+    <div id="journalTable"></div>
+  </div>
+  <div class="card">
+    <h2>Сводка за период</h2>
+    <p class="muted">Заполните период выше и нажмите «Показать» — сводка посчитается по сотрудникам.</p>
+    <div id="summaryBox"></div>
+    <button class="btn green" id="expSummary" style="margin-top:10px">⬇ Сводка в Excel</button>
+  </div>
+</section>
+
+<!-- СОТРУДНИКИ -->
+<section id="tab-staff">
+  <div class="card">
+    <h2>Сотрудники <button class="btn small" id="addEmp" style="margin-left:8px">+ Добавить</button></h2>
+    <div id="staffList"></div>
+  </div>
+  <div class="card">
+    <h2>Рабочий день</h2>
+    <div class="row">
+      <label class="muted">Начало</label><input type="time" id="stStart">
+      <label class="muted">Конец</label><input type="time" id="stEnd">
+      <label class="muted">Обед с</label><input type="time" id="stLs">
+      <label class="muted">до</label><input type="time" id="stLe">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="muted">Допуск опоздания, мин</label><input type="number" id="stGrace" style="width:80px" min="0">
+      <label class="muted">Мин. смена до ухода, мин</label><input type="number" id="stMinShift" style="width:80px" min="0">
+    </div>
+    <p class="muted" style="margin-top:8px">Допуск: опоздание считается только если приход позже начала дня + допуск. Мин. смена: повторный скан раньше этого срока после прихода игнорируется (защита от двойного скана).</p>
+    <button class="btn" id="stSave" style="margin-top:10px">Сохранить</button>
+  </div>
+</section>
+
+<!-- КОПИЯ -->
+<section id="tab-backup">
+  <div class="card">
+    <h2>Резервная копия</h2>
+    <p class="muted">Файл копии содержит сотрудников, журнал и настройки. Храните его на Диске или отправьте себе на почту — так журнал не пропадёт при очистке браузера или смене планшета.</p>
+    <div class="row" style="margin-top:12px">
+      <button class="btn green" id="bkSave">⬇ Сохранить копию</button>
+      <label class="btn gray" style="display:inline-block">⬆ Восстановить<input type="file" id="bkFile" accept=".json" style="display:none"></label>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<div id="printArea"></div>
+
+<script>
+"use strict";
+const LS_KEY = "tabelDataV2";
+const DEFAULTS = {start:"09:00",end:"18:00",lunchStart:"13:00",lunchEnd:"14:00",grace:10,minShift:60};
+let state = {employees:[],records:[],absences:[],settings:{...DEFAULTS}};
+
+function load(){try{const s=localStorage.getItem(LS_KEY);if(s){const d=JSON.parse(s);state={...state,...d,settings:{...DEFAULTS,...d.settings}};}}catch(e){}}
+function save(){localStorage.setItem(LS_KEY,JSON.stringify(state));}
+load();save();
+
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,"0");
+const toMin=t=>{const[a,b]=t.split(":").map(Number);return a*60+b;};
+const fmtT=m=>pad(Math.floor(m/60)%24)+":"+pad(Math.round(m%60));
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());};
+const nowMin=()=>{const d=new Date();return d.getHours()*60+d.getMinutes();};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const fmtH=h=>h==null?"—":(Math.round(h*100)/100).toString().replace(".",",");
+
+function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2800);}
+
+/* ---------- РАСЧЁТЫ ---------- */
+function calc(rec){
+  const st=state.settings;
+  const ws=toMin(st.start),we=toMin(st.end),ls=toMin(st.lunchStart),le=toMin(st.lunchEnd);
+  const a=rec.arrive;
+  const late=Math.max(0,a-ws-st.grace);
+  if(rec.leave==null)return{late,over:0,hours:null};
+  let b=rec.leave;if(b<=a)b+=1440;
+  const over=Math.max(0,b-we);
+  let total=b-a;
+  for(const[l1,l2] of [[ls,le],[ls+1440,le+1440]]){
+    const s=Math.max(a,l1),e=Math.min(b,l2);
+    if(e>s)total-=e-s;
+  }
+  return{late,over,hours:total/60};
+}
+function statusOf(rec){
+  const c=calc(rec);
+  const parts=[];
+  if(c.late>0)parts.push("Опоздание "+c.late+" мин");
+  if(c.over>0)parts.push("Переработка "+c.over+" мин");
+  if(!parts.length)return{txt:"Вовремя",cls:"st-ok"};
+  if(rec.edited)parts.push("исправлено");
+  return{txt:parts.join(" · "),cls:c.late>0?"st-late":"st-over"};
+}
+function empByCode(code){return state.employees.find(e=>e.code===code);}
+
+/* ---------- ОТМЕТКА ---------- */
+function mark(rawCode){
+  const code=String(rawCode).trim().toUpperCase();
+  const emp=empByCode(code);
+  if(!emp){toast("Неизвестный код: "+code);return;}
+  const date=todayStr();
+  const absence=state.absences.find(x=>x.code===emp.code&&x.date===date);
+  if(absence){toast(emp.name+" сегодня: "+absence.type+" — отметка не записана.");return;}
+  const t=nowMin();
+  let rec=state.records.find(r=>r.date===date&&r.code===emp.code);
+  if(!rec){
+    state.records.push({id:uid(),code:emp.code,name:emp.name,role:emp.role,date,arrive:t,leave:null,edited:false});
+    save();toast("✅ "+emp.name+": ПРИХОД "+fmtT(t));
+  }else if(rec.leave==null){
+    if(t-rec.arrive<state.settings.minShift){toast("Уход не записан: после прихода прошло меньше "+state.settings.minShift+" мин (защита от двойного скана).");return;}
+    rec.leave=t;save();toast("✅ "+emp.name+": УХОД "+fmtT(t));
+  }else{
+    if(t-rec.leave<state.settings.minShift){toast("Повторный скан проигнорирован (меньше "+state.settings.minShift+" мин после ухода).");return;}
+    rec.leave=t;save();toast("✅ "+emp.name+": уход обновлён — "+fmtT(t));
+  }
+  renderToday();renderJournal();renderSummary();
+}
+
+/* ---------- СКАНЕР ---------- */
+let stream=null,scanTimer=null;
+async function startCam(){
+  const vd=window.BarcodeDetector;
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});}catch(e){toast("Камера недоступна: "+e.message);return;}
+  $("video").srcObject=stream;
+  $("camOff").style.display="none";$("scanner").style.display="block";
+  if(vd){
+    const det=new vd({formats:["qr_code"]});
+    const tick=async()=>{
+      if(!stream)return;
+      try{const codes=await det.detect($("video"));if(codes.length){mark(codes[0].rawValue);await new Promise(r=>setTimeout(r,1500));}}catch(e){}
+      scanTimer=requestAnimationFrame(tick);
+    };
+    tick();
+  }else{
+    const s=document.createElement("script");
+    s.src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js";
+    document.head.appendChild(s);
+    const cvs=document.createElement("canvas"),ctx=cvs.getContext("2d",{willReadFrequently:true});
+    const tick=()=>{
+      if(!stream||!window.jsQR)return;
+      if($("video").videoWidth){
+        cvs.width=$("video").videoWidth;cvs.height=$("video").videoHeight;
+        ctx.drawImage($("video"),0,0);
+        const d=ctx.getImageData(0,0,cvs.width,cvs.height);
+        const q=jsQR(d.data,cvs.width,cvs.height);
+        if(q&&q.data){mark(q.data);setTimeout(tick,1500);return;}
+      }
+      scanTimer=requestAnimationFrame(tick);
+    };
+    s.onload=()=>tick();
+  }
+}
+function stopCam(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  if(scanTimer)cancelAnimationFrame(scanTimer);
+  $("camOff").style.display="block";$("scanner").style.display="none";
+}
+$("startCam").onclick=startCam;
+$("stopCam").onclick=stopCam;
+$("manualBtn").onclick=()=>{const v=$("manualCode").value;if(v.trim()){mark(v);$("manualCode").value="";}else toast("Введите код сотрудника");};
+$("manualCode").addEventListener("keydown",e=>{if(e.key==="Enter")$("manualBtn").click();});
+
+/* ---------- ОТМЕТКИ ЗА СЕГОДНЯ ---------- */
+function renderToday(){
+  const date=todayStr();
+  const recs=state.records.filter(r=>r.date===date);
+  const box=$("todayList");
+  if(!recs.length){box.innerHTML='<li class="muted">Пока никто не отмечался.</li>';return;}
+  box.innerHTML=recs.map(r=>{
+    const c=calc(r);
+    let extra="";
+    if(c.late>0)extra+=' <span class="st-late">опоздание '+c.late+' мин</span>';
+    if(c.over>0)extra+=' <span class="st-over">переработка '+c.over+' мин</span>';
+    if(r.edited)extra+=' <span class="st-edited">исправлено</span>';
+    return "<li><b>"+esc(r.name)+"</b> — приход "+fmtT(r.arrive)+", уход "+(r.leave==null?"—":fmtT(r.leave))+", часов "+fmtH(c.hours)+extra+"</li>";
+  }).join("");
+}
+
+/* ---------- ЖУРНАЛ ---------- */
+function filteredRecs(){
+  const f=$("fFrom").value,t=$("fTo").value,e=$("fEmp").value;
+  return state.records.filter(r=>(!f||r.date>=f)&&(!t||r.date<=t)&&(!e||r.code===e)).sort((a,b)=>b.date.localeCompare(a.date)||b.arrive-a.arrive);
+}
+function renderJournal(){
+  const sel=$("fEmp");
+  const cur=sel.value;
+  sel.innerHTML='<option value="">Все сотрудники</option>'+state.employees.map(e=>'<option value="'+e.code+'">'+esc(e.name)+'</option>').join("");
+  sel.value=cur;
+  const recs=filteredRecs();
+  const box=$("journalTable");
+  if(!recs.length){box.innerHTML='<p class="muted" style="margin-top:10px">Записей нет. Отметьте приход камерой или кодом вручную.</p>';return;}
+  let html='<table><tr><th>Дата</th><th>Сотрудник</th><th>Приход</th><th>Уход</th><th>Часов</th><th>Опозд.</th><th>Перер.</th><th>Статус</th><th></th></tr>';
+  for(const r of recs){
+    const c=calc(r);
+    const s=statusOf(r);
+    html+="<tr><td>"+r.date+"</td><td>"+esc(r.name)+"<br><span class=\"muted\">"+esc(r.role||"")+"</span></td>"
+      +"<td>"+fmtT(r.arrive)+"</td><td>"+(r.leave==null?"—":fmtT(r.leave))+"</td>"
+      +"<td>"+fmtH(c.hours)+"</td><td>"+(c.late>0?c.late:"—")+"</td><td>"+(c.over>0?c.over:"—")+"</td>"
+      +'<td class="'+s.cls+'">'+esc(s.txt)+"</td>"
+      +'<td><button class="edit" title="Исправить" data-edit="'+r.id+'">✏</button><button class="del" title="Удалить" data-del="'+r.id+'">🗑</button></td></tr>';
+  }
+  html+="</table>";
+  box.innerHTML=html;
+  box.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editRec(b.dataset.edit));
+  box.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+    if(confirm("Удалить эту запись из журнала?")){state.records=state.records.filter(x=>x.id!==b.dataset.del);save();renderJournal();renderSummary();renderToday();}
+  });
+}
+function editRec(id){
+  const r=state.records.find(x=>x.id===id);if(!r)return;
+  const a=prompt("Время прихода (ЧЧ:ММ):",fmtT(r.arrive));if(a===null)return;
+  const l=prompt("Время ухода (ЧЧ:ММ, пусто — не уходил):",r.leave==null?"":fmtT(r.leave));if(l===null)return;
+  const ok=v=>/^\d{1,2}:\d{2}$/.test(v.trim());
+  if(!ok(a)){toast("Неверный формат времени");return;}
+  r.arrive=toMin(a.trim());
+  if(l.trim()==="")r.leave=null;else if(ok(l)){r.leave=toMin(l.trim());}else{toast("Неверный формат времени");return;}
+  r.edited=true;save();renderJournal();renderSummary();renderToday();toast("Запись исправлена");
+}
+$("fShow").onclick=()=>{renderJournal();renderSummary();};
+
+/* ---------- ОТПУСК / БОЛЬНИЧНЫЙ ---------- */
+$("addAbsence").onclick=()=>{
+  if(!state.employees.length){toast("Сначала добавьте сотрудников");return;}
+  const emp=prompt("Сотрудник (имя из списка):\n"+state.employees.map(e=>e.name).join("\n"));
+  if(!emp)return;
+  const e=state.employees.find(x=>x.name.toLowerCase()===emp.trim().toLowerCase());
+  if(!e){toast("Сотрудник не найден");return;}
+  const date=prompt("Дата (ГГГГ-ММ-ДД):",todayStr());if(!date)return;
+  const type=prompt("Тип: 1 — Отпуск, 2 — Больничный");
+  if(type!=="1"&&type!=="2")return;
+  state.absences.push({id:uid(),code:e.code,name:e.name,date,type:type==="1"?"Отпуск":"Больничный"});
+  save();renderJournal();renderSummary();toast("Отмечено: "+e.name+", "+date+", "+(type==="1"?"Отпуск":"Больничный"));
+};
+
+/* ---------- СВОДКА ---------- */
+function weekdaysIn(from,to){
+  let n=0;
+  const d=new Date(from+"T12:00:00"),end=new Date(to+"T12:00:00");
+  while(d<=end){const w=d.getDay();if(w>=1&&w<=5)n++;d.setDate(d.getDate()+1);}
+  return n;
+}
+function buildSummary(from,to){
+  return state.employees.map(e=>{
+    const recs=state.records.filter(r=>r.code===e.code&&r.date>=from&&r.date<=to);
+    const abs=state.absences.filter(x=>x.code===e.code&&x.date>=from&&x.date<=to);
+    let hours=0,late=0,over=0;
+    for(const r of recs){const c=calc(r);hours+=c.hours||0;late+=c.late;over+=c.over;}
+    const days=recs.length;
+    const vac=abs.filter(a=>a.type==="Отпуск").length;
+    const sick=abs.filter(a=>a.type==="Больничный").length;
+    const missed=Math.max(0,weekdaysIn(from,to)-days-vac-sick);
+    return{code:e.code,name:e.name,role:e.role,days,hours,late,over,vac,sick,missed};
+  });
+}
+function renderSummary(){
+  const from=$("fFrom").value,to=$("fTo").value;
+  const box=$("summaryBox");
+  if(!from||!to){box.innerHTML='<p class="muted">Укажите период выше.</p>';return;}
+  const rows=buildSummary(from,to);
+  let html='<table><tr><th>Сотрудник</th><th>Дней</th><th>Часов</th><th>Опозд., мин</th><th>Перер., мин</th><th>Отпуск</th><th>Больн.</th><th>Пропущ.</th></tr>';
+  for(const r of rows){
+    html+="<tr><td>"+esc(r.name)+"<br><span class=\"muted\">"+esc(r.role||"")+"</span></td><td>"+r.days+"</td><td>"+fmtH(r.hours)+"</td><td>"+r.late+"</td><td>"+r.over+"</td><td>"+r.vac+"</td><td>"+r.sick+"</td><td>"+(r.missed?'<span class="st-late">'+r.missed+"</span>":"0")+"</td></tr>";
+  }
+  html+="</table>";
+  box.innerHTML=html;
+}
+
+/* ---------- EXCEL (xlsx без библиотек) ---------- */
+function xmlEsc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function colName(i){let s="";i++;while(i>0){let m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
+function sheetXml(rows){
+  let out='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+  rows.forEach((row,ri)=>{
+    out+='<row r="'+(ri+1)+'">';
+    row.forEach((cell,ci)=>{
+      const ref=colName(ci)+(ri+1);
+      if(typeof cell==="number"&&isFinite(cell)){out+='<c r="'+ref+'"><v>'+cell+"</v></c>";}
+      else{out+='<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xmlEsc(cell)+"</t></is></c>";}
+    });
+    out+="</row>";
+  });
+  return out+"</sheetData></worksheet>";
+}
+function crc32(buf){
+  let c,crc=0xFFFFFFFF;
+  for(let i=0;i<buf.length;i++){c=(crc^buf[i])&0xFF;for(let j=0;j<8;j++)c=c&1?0xEDB88320^(c>>>1):c>>>1;crc=c^(crc>>>8);}
+  return (crc^0xFFFFFFFF)>>>0;
+}
+function zipStore(files){
+  const enc=new TextEncoder();
+  const chunks=[],central=[];let offset=0;
+  for(const f of files){
+    const name=enc.encode(f.name),data=f.data;
+    const crc=crc32(data);
+    const lh=new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0,true);lh.setUint16(8,0,true);
+    lh.setUint16(10,0,true);lh.setUint16(12,0,true);
+    lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);
+    lh.setUint16(26,name.length,true);lh.setUint16(28,0,true);
+    chunks.push(new Uint8Array(lh.buffer),name,data);
+    const ch=new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0,true);ch.setUint16(10,0,true);
+    ch.setUint16(12,0,true);ch.setUint16(14,0,true);
+    ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);
+    ch.setUint16(28,name.length,true);
+    ch.setUint32(42,offset,true);
+    central.push(new Uint8Array(ch.buffer),name);
+    offset+=30+name.length+data.length;
+  }
+  let cdSize=0;central.forEach(c=>cdSize+=c.length);
+  const eocd=new DataView(new ArrayBuffer(22));
+  eocd.setUint32(0,0x06054b50,true);eocd.setUint16(8,files.length,true);eocd.setUint16(10,files.length,true);
+  eocd.setUint32(12,cdSize,true);eocd.setUint32(16,offset,true);
+  const all=[...chunks,...central,new Uint8Array(eocd.buffer)];
+  let total=0;all.forEach(c=>total+=c.length);
+  const out=new Uint8Array(total);let p=0;
+  for(const c of all){out.set(c,p);p+=c.length;}
+  return out;
+}
+function buildXlsx(sheets){
+  const enc=new TextEncoder();
+  const files=[];
+  files.push({name:"[Content_Types].xml",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((s,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join("")+"</Types>")});
+  files.push({name:"_rels/.rels",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')});
+  files.push({name:"xl/workbook.xml",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((s,i)=>'<sheet name="'+xmlEsc(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join("")+"</sheets></workbook>")});
+  files.push({name:"xl/_rels/workbook.xml.rels",data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join("")+"</Relationships>")});
+  sheets.forEach((s,i)=>files.push({name:"xl/worksheets/sheet"+(i+1)+".xml",data:enc.encode(sheetXml(s.rows))}));
+  return zipStore(files);
+}
+function download(bytesOrStr,filename,mime){
+  const blob=bytesOrStr instanceof Uint8Array?new Blob([bytesOrStr],{type:mime}):new Blob(["\ufeff"+bytesOrStr],{type:mime});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);a.download=filename;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},400);
+}
+function journalRows(){
+  const recs=filteredRecs();
+  const rows=[["Дата","Сотрудник","Должность","Код","Приход","Уход","Часов","Опоздание, мин","Переработка, мин","Статус"]];
+  for(const r of recs){
+    const c=calc(r),s=statusOf(r);
+    rows.push([r.date,r.name,r.role||"",r.code,fmtT(r.arrive),r.leave==null?"":fmtT(r.leave),c.hours==null?"":Math.round(c.hours*100)/100,c.late,c.over,s.txt]);
+  }
+  return rows;
+}
+function summaryRows(){
+  const from=$("fFrom").value||todayStr(),to=$("fTo").value||from;
+  const rows=[["Сотрудник","Должность","Код","Отработано дней","Часов","Опозданий, мин","Переработок, мин","Отпуск, дней","Больничный, дней","Пропущено дней"]];
+  for(const r of buildSummary(from,to)){
+    rows.push([r.name,r.role||"",r.code,r.days,Math.round(r.hours*100)/100,r.late,r.over,r.vac,r.sick,r.missed]);
+  }
+  return rows;
+}
+$("expXlsx").onclick=()=>{
+  const recs=filteredRecs();
+  if(!recs.length){toast("Нет записей за выбранный период");return;}
+  download(buildXlsx([{name:"Журнал",rows:journalRows()}]),"tabel_jurnal_"+todayStr()+".xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+};
+$("expSummary").onclick=()=>{
+  const from=$("fFrom").value,to=$("fTo").value;
+  if(!from||!to){toast("Укажите период и нажмите «Показать»");return;}
+  download(buildXlsx([{name:"Сводка",rows:summaryRows()}]),"tabel_svodka_"+from+"_"+to+".xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+};
+$("expCsv").onclick=()=>{
+  const recs=filteredRecs();
+  if(!recs.length){toast("Нет записей за выбранный период");return;}
+  const csv=journalRows().map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(";")).join("\n");
+  download(csv,"tabel_"+todayStr()+".csv","text/csv");
+};
+
+/* ---------- СОТРУДНИКИ ---------- */
+function renderStaff(){
+  const box=$("staffList");
+  if(!state.employees.length){box.innerHTML='<p class="muted">Сотрудников нет. Нажмите «+ Добавить».</p>';return;}
+  box.innerHTML=state.employees.map(e=>'<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f1f5f9"><div style="flex:1"><b>'+esc(e.name)+'</b> <span class="muted">'+esc(e.role||"")+'</span><br><span class="muted" style="font-family:monospace">'+e.code+"</span></div>"+'<button class="btn small gray" data-qr="'+e.id+'">QR</button><button class="del" data-delemp="'+e.id+'" title="Удалить">🗑</button></div>').join("");
+  box.querySelectorAll("[data-qr]").forEach(b=>b.onclick=()=>showQr(b.dataset.qr));
+  box.querySelectorAll("[data-delemp]").forEach(b=>b.onclick=()=>{
+    if(confirm("Удалить сотрудника? Его отметки останутся в журнале.")){state.employees=state.employees.filter(x=>x.id!==b.dataset.delemp);save();renderStaff();renderJournal();}
+  });
+}
+$("addEmp").onclick=()=>{
+  const name=prompt("Имя сотрудника:");if(!name||!name.trim())return;
+  const role=prompt("Должность (можно пропустить):")||"";
+  const code="EMP-"+Math.floor(100000+Math.random()*900000);
+  state.employees.push({id:uid(),name:name.trim(),role:role.trim(),code});
+  save();renderStaff();renderJournal();toast("Добавлен: "+name.trim()+" ("+code+")");
+};
+let qrcodeLibReady=false;
+function loadQrLib(cb){
+  if(window.QRCode&&QRCode.toCanvas){cb();return;}
+  const s=document.createElement("script");
+  s.src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js";
+  s.onload=cb;s.onerror=()=>toast("Не удалось загрузить генератор QR (нужен интернет)");
+  document.head.appendChild(s);
+}
+function showQr(id){
+  const e=state.employees.find(x=>x.id===id);if(!e)return;
+  loadQrLib(()=>{
+    const w=window.open("","_blank");
+    if(!w){toast("Разрешите всплывающие окна");return;}
+    const cvs=document.createElement("canvas");
+    QRCode.toCanvas(cvs,e.code,{width:220,margin:2},()=>{});
+    setTimeout(()=>{
+      w.document.write('<html><head><title>Бейдж — '+esc(e.name)+'</title><style>body{font-family:sans-serif;text-align:center;padding:30px}</style></head><body><h2>'+esc(e.name)+"</h2><p>"+esc(e.role||"")+"</p>"+'<img src="'+cvs.toDataURL()+'">'+'<p style="font-family:monospace;font-size:18px">'+e.code+"</p></body></html>");
+      w.document.close();w.print();
+    },300);
+  });
+}
+
+/* ---------- НАСТРОЙКИ ---------- */
+function renderSettings(){
+  const st=state.settings;
+  $("stStart").value=st.start;$("stEnd").value=st.end;
+  $("stLs").value=st.lunchStart;$("stLe").value=st.lunchEnd;
+  $("stGrace").value=st.grace;$("stMinShift").value=st.minShift;
+}
+$("stSave").onclick=()=>{
+  state.settings={start:$("stStart").value||"09:00",end:$("stEnd").value||"18:00",lunchStart:$("stLs").value||"13:00",lunchEnd:$("stLe").value||"14:00",grace:Math.max(0,+$("stGrace").value||0),minShift:Math.max(0,+$("stMinShift").value||0)};
+  save();renderJournal();renderSummary();renderToday();toast("Настройки сохранены");
+};
+
+/* ---------- КОПИЯ ---------- */
+$("bkSave").onclick=()=>{
+  download(JSON.stringify({app:"tabel",v:2,exported:new Date().toISOString(),data:state},null,1),"tabel_backup_"+todayStr()+".json","application/json");
+  toast("Копия сохранена — отправьте файл себе на почту");
+};
+$("bkFile").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    try{
+      const d=JSON.parse(rd.result);
+      const data=d.data||d;
+      if(!data.employees||!data.records)throw new Error("bad");
+      if(confirm("Восстановить копию? Текущие данные будут заменены.")){state=data;save();renderAll();toast("Копия восстановлена");}
+    }catch(err){toast("Это не файл копии Табеля");}
+  };
+  rd.readAsText(f);
+  e.target.value="";
+};
+
+/* ---------- ВКЛАДКИ И СТАРТ ---------- */
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.remove("active"));
+  document.querySelectorAll("main section").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");$("tab-"+b.dataset.tab).classList.add("active");
+  if(b.dataset.tab!=="mark")stopCam();
+});
+function renderAll(){renderToday();renderJournal();renderSummary();renderStaff();renderSettings();}
+
+const today=new Date();
+$("fFrom").value=today.getFullYear()+"-"+pad(today.getMonth()+1)+"-01";
+$("fTo").value=todayStr();
+renderAll();
+
+let deferredPrompt=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredPrompt=e;$("installBtn").style.display="inline-block";});
+$("installBtn").onclick=()=>{if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;}};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
