@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Табель</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f1f5f9;color:#0f172a}
+header{position:sticky;top:0;background:#0f172a;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+h1{font-size:20px;margin:0}
+nav{display:flex;gap:6px;padding:8px;background:#fff;position:sticky;top:52px;z-index:4;overflow-x:auto}
+nav button{flex:1;padding:10px 8px;border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;font-size:14px;white-space:nowrap}
+nav button.on{background:#0f172a;color:#fff;border-color:#0f172a}
+main{padding:12px;max-width:1100px;margin:0 auto;padding-bottom:40px}
+section{display:none}section.on{display:block}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 8px}
+button.p{width:100%;padding:14px;font-size:16px;border:0;border-radius:12px;background:#0f172a;color:#fff;margin:4px 0}
+button.s{padding:8px 12px;border:1px solid #cbd5e1;background:#fff;border-radius:8px;font-size:14px}
+button.mini{padding:4px 8px;border:1px solid #cbd5e1;background:#fff;border-radius:6px;font-size:13px}
+input,select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.rec{display:flex;justify-content:space-between;gap:8px;padding:10px 4px;border-bottom:1px solid #f1f5f9;align-items:center;font-size:15px;flex-wrap:wrap}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.tg-late{background:#fee2e2;color:#b91c1c}.tg-over{background:#dcfce7;color:#15803d}
+.tg-ed{background:#fef9c3;color:#854d0e}.tg-ok{background:#f1f5f9;color:#475569}
+#video{width:100%;max-width:420px;border-radius:12px;background:#000;display:block}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;transition:.3s;pointer-events:none;z-index:99;max-width:90%}
+.toast.on{opacity:1}
+.mwrap{overflow-x:auto;border:1px solid #e2e8f0;border-radius:10px}
+table.mx{border-collapse:collapse;font-size:13px;white-space:nowrap}
+.mx th,.mx td{border:1px solid #cbd5e1;padding:4px 6px;text-align:center;min-width:30px}
+.mx .we{background:#fff2cc}
+.mx th{background:#f8fafc;font-weight:600}
+.mx .nm{min-width:150px;text-align:left;position:sticky;left:0;background:#fff}
+.mx .ttl{text-align:left;background:#fff;border:0;font-weight:700}
+.empty{color:#64748b;font-size:14px;padding:8px 0}
+.hint{font-size:13px;color:#475569;margin-top:6px}
+</style>
+</head>
+<body>
+<header><h1>📋 Табель</h1><button class="s" id="installBtn" hidden>⬇ Установить</button></header>
+<nav>
+<button data-t="mark" class="on">Отметка</button>
+<button data-t="journal">Журнал</button>
+<button data-t="emp">Сотрудники</button>
+<button data-t="backup">Копия</button>
+</nav>
+<main>
+
+<section id="tab-mark" class="on">
+<div class="card">
+<h2>Отметить по QR-коду</h2>
+<video id="video" playsinline muted></video>
+<p class="hint" id="scanHint">Наведите камеру на QR-код сотрудника</p>
+<div class="row"><button class="p" id="scanBtn">📷 Включить камеру</button></div>
+<hr>
+<div class="row"><input id="mCode" inputmode="numeric" placeholder="Код сотрудника" style="flex:1"><button class="s" id="mBtn">Отметить</button></div>
+<p class="hint">Если камера недоступна — введите код вручную.</p>
+</div>
+<div class="card"><h2>Отметки за сегодня</h2><div id="todayList"></div></div>
+</section>
+
+<section id="tab-journal">
+<div class="card">
+<h2>Журнал отметок</h2>
+<div class="row">
+<input type="date" id="jFrom"><input type="date" id="jTo">
+<select id="jEmp"><option value="">Все сотрудники</option></select>
+<button class="s" id="jShow">Показать</button>
+</div>
+<div class="row"><button class="s" id="xXlsx">⬇ Табель в Excel</button><button class="s" id="xSum">⬇ Сводка в Excel</button><button class="s" id="x_csv">⬇ CSV</button><button class="s" id="aBtn">＋ Отпуск / Больничный</button></div>
+<div id="jList"></div>
+</div>
+<div class="card">
+<h2>Табель за период</h2>
+<p class="hint">Выберите период выше и нажмите «Показать».</p>
+<div id="mxBox"></div>
+</div>
+<div class="card">
+<h2>Сводка за период</h2>
+<div id="sumBox"></div>
+</div>
+</section>
+
+<section id="tab-emp">
+<div class="card">
+<h2>Сотрудники</h2>
+<div class="row"><input id="eName" placeholder="Имя сотрудника" style="flex:2"><input id="ePos" placeholder="Должность" style="flex:1"></div>
+<div class="row"><select id="eRT" style="flex:1"><option value="">— без ставки —</option><option value="shift">за смену</option><option value="hour">за час</option></select><input id="eRate" placeholder="Ставка, ₽" type="number" inputmode="decimal" style="width:110px"><input id="eRateEve" placeholder="Вечерняя, ₽/ч (для «за час»)" type="number" inputmode="decimal" style="width:170px"><button class="s" id="eAdd">＋ Добавить</button></div>
+<p class="hint">«За смену» — фиксированная сумма за каждый отработанный день. «За час» — дневные часы × ставка + вечерние часы × вечерняя ставка (если не задана — как дневная).</p>
+<div id="eList"></div>
+</div>
+<div class="card">
+<h2>Рабочий день</h2>
+<div class="row"><label>Начало<input type="time" id="sDs"></label><label>Конец<input type="time" id="sDe"></label></div>
+<div class="row"><label>Обед с<input type="time" id="sLs"></label><label>до<input type="time" id="sLe"></label></div>
+<div class="row"><label>Вечер начинается с<input type="time" id="sEve"></label></div>
+<div class="row"><label>Допуск опоздания, мин<input type="number" id="sGrace" style="width:80px"></label><label>Мин. смена до ухода, мин<input type="number" id="sMin" style="width:80px"></label></div>
+<div class="row"><label>Округление отметок, мин<input type="number" id="sRound" style="width:80px"></label></div>
+<div class="row"><label>Название подразделения в экспорте<input id="sTitle" style="flex:1"></label></div>
+<p class="hint">Допуск: опоздание считается, только если приход позже начала дня + допуск. Мин. смена: повторный скан раньше этого срока игнорируется. «Вечер»: часы после этого времени идут в вечернюю графу (для оплаты по вечерней ставке). Округление: отметка прихода не позже N минут до начала дня считается началом дня, уход не позже N минут до конца дня — концом дня (0 — без округления). Журнал хранит фактические отметки, округление применяется при расчёте часов.</p>
+<button class="p" id="sSave">Сохранить</button>
+</div>
+</section>
+
+<section id="tab-backup">
+<div class="card">
+<h2>Резервная копия</h2>
+<p class="hint">Файл копии содержит сотрудников, журнал и настройки. Храните его на Диске или отправьте себе на почту.</p>
+<button class="p" id="bSave">⬇ Сохранить копию</button>
+<label class="p" style="display:block;text-align:center;cursor:pointer">⬆ Восстановить<input type="file" id="bFile" accept=".json" hidden></label>
+
+<h3>☁ Облако (Firebase) — основной способ</h3>
+<p class="hint">Живая синхронизация: отметка на планшете сама появляется на компьютере (и наоборот) — кнопки жать не нужно. Настройка один раз: console.firebase.google.com → создать проект → Realtime Database → «Start in test mode» → Authentication → включить вход Anonymous → Project settings (шестерёнка) → Your apps → значок </> → скопировать apiKey, databaseURL и projectId и вставить ниже на обоих устройствах → «Подключить».</p>
+<input id="fbKey" placeholder="apiKey (AIza…)">
+<input id="fbUrl" placeholder="databaseURL (https://…-default-rtdb.firebaseio.com)">
+<input id="fbPid" placeholder="projectId">
+<div class="row"><button class="p" id="fbConnect">Подключить</button></div>
+<p class="hint" id="fbStat"></p>
+
+<h3>☁ Облако (без регистрации)</h3>
+<p class="hint">Основной сервис — jsonblob.com: при первой отправке ID впишется в поле сам, перепишите его на второе устройство и нажмите там «Загрузить». Если сервис не отвечает из вашей сети — запасной Pantry: на сайте getpantry.cloud создайте бесплатное хранилище (нужна почта) и вставьте его ID в поле ниже на обоих устройствах. Кнопка «Проверить связь» покажет, какой сервис доступен.</p>
+<input id="cloudId" placeholder="ID облака jsonblob — впишется сам при первой отправке">
+<input id="pantryId" placeholder="ID Pantry — только если jsonblob не отвечает">
+<div class="row"><button class="p" id="cloudSend">⬆ Отправить в облако</button><button class="p" id="cloudLoad">⬇ Загрузить из облака</button></div>
+<button class="p" id="cloudPing">Проверить связь</button>
+</div>
+</section>
+
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const $=s=>document.querySelector(s);
+const DEF={dayStart:'09:00',dayEnd:'18:00',lunchStart:'13:00',lunchEnd:'14:00',eveStart:'18:00',grace:10,minShift:60,round:15,exportTitle:'Цех 1'};
+let st=JSON.parse(localStorage.getItem('tabel_v4')||'null')||{employees:[],records:[],absences:[],settings:Object.assign({},DEF)};
+if(!st.settings.exportTitle)st.settings.exportTitle=DEF.exportTitle;
+if(!st.settings.eveStart)st.settings.eveStart=DEF.eveStart;
+if(st.settings.round===undefined)st.settings.round=15;
+function save(){localStorage.setItem('tabel_v4',JSON.stringify(st));st.ts=Date.now();if((localStorage.getItem('cloudId')||'').trim())schedulePush();scheduleFb();}
+let pushT=null;
+function schedulePush(){clearTimeout(pushT);pushT=setTimeout(cloudSend,2500);}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2800);}
+function dstr(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function nowTime(){const n=new Date();return String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');}
+function toMin(hm){const p=hm.split(':');return +p[0]*60+ +p[1];}
+function esc(s){return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function empById(id){return st.employees.find(e=>e.id===id);}
+function wdName(w){return ['пн','вт','ср','чт','пт','сб','вс'][w];}
+
+/* ---- tabs ---- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.remove('on'));
+ document.querySelectorAll('section').forEach(x=>x.classList.remove('on'));
+ b.classList.add('on');$('#tab-'+b.dataset.t).classList.add('on');
+});
+
+/* ---- день: расчёт ---- */
+function computeDay(empId,date){
+ const s=st.settings;
+ const abs=st.absences.find(a=>a.emp===empId&&a.date===date);
+ if(abs)return{absent:abs.type,hours:0,eve:0,late:0,over:0,rec:null};
+ const r=st.records.find(x=>x.emp===empId&&x.date===date);
+ if(!r)return{absent:null,hours:0,eve:0,late:0,over:0,rec:null,no:true};
+ const ds=toMin(s.dayStart),de=toMin(s.dayEnd),ls=toMin(s.lunchStart),le=toMin(s.lunchEnd);
+ const ev=toMin(s.eveStart||s.dayEnd);
+ const inR=toMin(r.in);let out=r.out?toMin(r.out):null;
+ if(out!==null&&out<=inR)out+=1440;
+ const rd=Math.max(0,+s.round||0);
+ let inM=inR,outM=out;
+ if(rd&&inM<ds&&inM>=ds-rd)inM=ds;
+ if(outM!==null&&rd&&outM<de&&outM>=de-rd)outM=de;
+ const effIn=Math.max(inM,ds);
+ let hours=0,eve=0;
+ if(outM!==null){
+  const lunch=Math.max(0,Math.min(outM,le)-Math.max(effIn,ls));
+  hours=Math.max(0,(outM-effIn-lunch)/60);
+  const evWork=Math.max(0,outM-Math.max(effIn,ev));
+  const evLunch=Math.max(0,Math.min(outM,le)-Math.max(ev,ls));
+  eve=Math.min(hours,Math.max(0,(evWork-evLunch)/60));
+ }
+ const late=inR>ds+s.grace?inR-ds-s.grace:0;
+ const over=outM!==null?Math.max(0,outM-de):0;
+ return{absent:null,hours:Math.round(hours*10000)/10000,eve:Math.round(eve*10000)/10000,late,over,rec:r};
+}
+function payDay(e,c){
+ if(!e||!c||c.absent||!c.hours)return 0;
+ if(e.rateType==='shift')return +e.rate||0;
+ const re=(e.rateEve!=null&&e.rateEve!=='')?+e.rateEve:null;
+ const day=c.hours-c.eve;
+ return day*(+e.rate||0)+c.eve*(re==null?(+e.rate||0):re);
+}
+function payPeriod(e,dw,dayH,eveH){
+ if(e.rateType==='shift')return dw*(+e.rate||0);
+ const re=(e.rateEve!=null&&e.rateEve!=='')?+e.rateEve:null;
+ return dayH*(+e.rate||0)+eveH*(re==null?(+e.rate||0):re);
+}
+function money(v){return Math.round(v*100)/100;}
+function rub(v){return money(v).toFixed(2).replace('.',',')+' ₽';}
+
+/* ---- отметка ---- */
+function handleCode(code){
+ const emp=st.employees.find(e=>e.code===code.trim());
+ if(!emp){toast('Сотрудник не найден');return;}
+ const date=dstr(new Date());
+ const abs=st.absences.find(a=>a.emp===emp.id&&a.date===date);
+ if(abs){toast(emp.name+': сегодня '+abs.type+' — отметка не записана');return;}
+ let r=st.records.find(x=>x.emp===emp.id&&x.date===date);
+ const t=nowTime();
+ if(!r){st.records.push({id:Date.now()+''+Math.floor(Math.random()*1e4),emp:emp.id,date:date,in:t,out:null,edited:false});save();toast(emp.name+': ПРИХОД '+t);}
+ else if(!r.out){
+  if(toMin(t)-toMin(r.in)<st.settings.minShift){toast('Уход не записан: после прихода прошло меньше '+st.settings.minShift+' мин');}
+  else{r.out=t;save();toast(emp.name+': УХОД '+t);}
+ }else{
+  if(toMin(t)-toMin(r.out)>=st.settings.minShift){r.out=t;save();toast(emp.name+': уход обновлён '+t);}
+  else toast('Слишком рано после прошлой отметки — не записано');
+ }
+ renderAll();
+}
+let stream=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s);});}
+async function ensureDecoder(){
+ if(window.jsQR)return true;
+ for(const u of ['https://unpkg.com/jsqr@1.4.0/dist/jsQR.js','https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js']){
+  try{await loadScript(u);if(window.jsQR)return true;}catch(e){}
+ }
+ return false;
+}
+async function startScan(){
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});
+  const v=$('#video');v.srcObject=stream;await v.play();
+  $('#scanBtn').textContent='⏹ Стоп';
+  $('#scanHint').textContent='Наведите камеру на QR-код сотрудника';
+  let det=null;
+  if('BarcodeDetector' in window){try{det=new BarcodeDetector({formats:['qr_code']});}catch(e){}}
+  if(!det){
+   $('#scanHint').textContent='Загружаю распознаватель… нужен интернет один раз';
+   const ok=await ensureDecoder();
+   if(!ok){$('#scanHint').textContent='Распознаватель не загрузился — проверьте интернет или введите код вручную ниже';stopScan();return;}
+   $('#scanHint').textContent='Готово. Наведите камеру на QR-код';
+  }
+  const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+  const tick=async()=>{
+   if(!stream)return;
+   try{
+    let val=null;
+    if(det){const codes=await det.detect(v);if(codes.length)val=codes[0].rawValue;}
+    else{
+     const w=360,h=Math.round(w*(v.videoHeight||480)/(v.videoWidth||640));
+     cv.width=w;cv.height=h;cx.drawImage(v,0,0,w,h);
+     const img=cx.getImageData(0,0,w,h);
+     const r=window.jsQR(img.data,w,h,{inversionAttempts:'dontInvert'});
+     if(r&&r.data)val=r.data;
+    }
+    if(val){stopScan();handleCode(val);return;}
+   }catch(e){}
+   setTimeout(tick,300);
+  };tick();
+ }catch(e){toast('Камера недоступна: '+e.message);}
+}
+function stopScan(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}$('#scanBtn').textContent='📷 Включить камеру';}
+$('#scanBtn').onclick=()=>stream?stopScan():startScan();
+$('#mBtn').onclick=()=>{if($('#mCode').value.trim()){handleCode($('#mCode').value);$('#mCode').value='';}};
+
+/* ---- журнал ---- */
+function jRange(){
+ const d=new Date();const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0');
+ const from=$('#jFrom').value||y+'-'+m+'-01';
+ const to=$('#jTo').value||dstr(new Date(y,d.getMonth()+1,0));
+ $('#jFrom').value=from;$('#jTo').value=to;return[from,to];
+}
+function recTags(r){
+ const c=computeDay(r.emp,r.date);const tags=[];
+ if(c.absent)tags.push('<span class="tag tg-ed">'+c.absent+'</span>');
+ if(c.late)tags.push('<span class="tag tg-late">опоздание '+c.late+' мин</span>');
+ if(c.over)tags.push('<span class="tag tg-over">переработка '+c.over+' мин</span>');
+ if(r.edited)tags.push('<span class="tag tg-ed">исправлено</span>');
+ if(!c.absent&&!c.late&&!c.over&&!r.edited)tags.push('<span class="tag tg-ok">ок</span>');
+ return tags.join(' ');
+}
+function renderJournal(){
+ const[from,to]=jRange();const empF=$('#jEmp').value;
+ const list=st.records.filter(r=>r.date>=from&&r.date<=to&&(!empF||r.emp===empF))
+  .sort((a,b)=>(b.date+b.in).localeCompare(a.date+a.in));
+ $('#jList').innerHTML=list.length?list.map(r=>{const e=empById(r.emp);
+  return '<div class="rec"><span><b>'+esc(e?e.name:'?')+'</b> — '+r.date+' — '+r.in+(r.out?' — '+r.out:' — уход нет')+' '+recTags(r)+'</span>'+
+  '<span><button class="mini" data-ed="'+r.id+'">✏</button> <button class="mini" data-del="'+r.id+'">🗑</button></span></div>';
+ }).join(''):'<p class="empty">Записей нет</p>';
+ $('#jList').querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>{
+  const r=st.records.find(x=>x.id===b.dataset.ed);
+  const i=prompt('Приход ЧЧ:ММ',r.in);if(i===null)return;
+  const o=prompt('Уход ЧЧ:ММ (пусто — нет ухода)',r.out||'');if(o===null)return;
+  if(!/^\d{1,2}:\d{2}$/.test(i.trim())){toast('Неверный формат времени');return;}
+  r.in=i.trim().padStart(5,'0');r.out=o.trim()?o.trim().padStart(5,'0'):null;r.edited=true;save();renderAll();toast('Запись исправлена');
+ });
+ $('#jList').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
+  if(!confirm('Удалить эту запись?'))return;
+  st.records=st.records.filter(x=>x.id!==b.dataset.del);save();renderAll();toast('Запись удалена');
+ });
+}
+$('#jShow').onclick=()=>renderAll();
+$('#aBtn').onclick=()=>{
+ if(!st.employees.length){toast('Сначала добавьте сотрудника');return;}
+ const name=prompt('Сотрудник (имя):');if(!name)return;
+ const emp=st.employees.find(e=>e.name.toLowerCase()===name.trim().toLowerCase());
+ if(!emp){toast('Сотрудник не найден');return;}
+ const date=prompt('Дата ГГГГ-ММ-ДД:',dstr(new Date()));if(!date)return;
+ const t=prompt('Тип: 1 — отпуск, 2 — больничный:');if(!t)return;
+ st.absences.push({id:Date.now()+''+Math.floor(Math.random()*1e4),emp:emp.id,date:date,type:t==='1'?'отпуск':'больничный'});
+ save();renderAll();toast(emp.name+': '+date+' — '+(t==='1'?'отпуск':'больничный'));
+};
+
+/* ---- табель-матрица ---- */
+function buildMatrix(from,to){
+ const days=[];const d0=new Date(from+'T00:00:00'),d1=new Date(to+'T00:00:00');const m0=d0.getMonth();
+ for(let d=new Date(d0);d<=d1;d.setDate(d.getDate()+1)){days.push({date:dstr(d),n:d.getDate(),mm:d.getMonth(),wd:(d.getDay()+6)%7});}
+ const rows=st.employees.map((e,i)=>{
+  const cells=days.map(day=>{const c=computeDay(e.id,day.date);
+   if(c.absent)return{k:'abs',v:c.absent==='отпуск'?'о':'б'};
+   if(c.no||!c.rec.out)return{k:'no',v:'—'};
+   return{k:'h',v:c.hours,late:c.late,over:c.over};});
+  const tot={h:0,e:0,s:0,l:0,o:0,p:0};
+  cells.forEach(c=>{if(c.k==='h'){tot.h+=c.v;tot.e+=c.eve;tot.s++;tot.l+=c.late;tot.o+=c.over;tot.p+=payDay(e,c);}});
+  tot.h=Math.round(tot.h*100)/100;tot.e=Math.round(tot.e*100)/100;
+  tot.e=Math.min(tot.e,tot.h);
+  tot.p=money(tot.p);
+  return{i:i+1,name:e.name,pos:e.position||'',cells,tot};
+ });
+ return{days,m0,rows};
+}
+function renderMatrix(){
+ const[from,to]=jRange();
+ if(!st.employees.length){$('#mxBox').innerHTML='<p class="empty">Сначала добавьте сотрудников</p>';return;}
+ const m=buildMatrix(from,to);
+ let h='<div class="mwrap"><table class="mx"><tr><th colspan="3" style="text-align:left">'+esc(st.settings.exportTitle)+' — '+fmtDate(from)+'–'+fmtDate(to)+'</th><th colspan="'+m.days.length+'"></th><th colspan="6"></th></tr><tr>';
+ h+='<th rowspan="2">№<br>п.п.</th><th rowspan="2" class="nm">ФИО сотрудника</th><th rowspan="2">Должность</th>';
+ m.days.forEach(d=>{h+='<th class="'+(d.wd>4?'we':'')+'">'+wdName(d.wd)+'</th>';});
+ h+='<th rowspan="2">Итого<br>часов</th><th rowspan="2">Вечер,<br>часов</th><th rowspan="2">Итого<br>смен</th><th rowspan="2">Опоздания,<br>мин</th><th rowspan="2">Переработки,<br>мин</th><th rowspan="2">Начислено</th></tr><tr>';
+ m.days.forEach(d=>{h+='<th class="'+(d.wd>4?'we':'')+'">'+(d.mm===m.m0?d.n:d.n+'.'+(d.mm+1))+'</th>';});
+ h+='</tr>';
+ m.rows.forEach(r=>{
+  h+='<tr><td>'+r.i+'</td><td class="nm">'+esc(r.name)+'</td><td>'+esc(r.pos)+'</td>';
+  r.cells.forEach((c,ix)=>{const we=m.days[ix].wd>4;let txt=c.v==='о'||c.v==='б'?c.v:(c.k==='h'?c.v.toFixed(2).replace('.',','):(c.k==='no'?'—':''));
+   h+='<td class="'+(we?'we':'')+'">'+txt+'</td>';});
+  h+='<td>'+r.tot.h.toFixed(2).replace('.',',')+'</td><td>'+(r.tot.e?r.tot.e.toFixed(2).replace('.',','):'')+'</td><td>'+r.tot.s+'</td><td>'+(r.tot.l||'')+'</td><td>'+(r.tot.o||'')+'</td><td style="text-align:right">'+(r.tot.p?rub(r.tot.p):'')+'</td></tr>';
+ });
+ h+='</table></div><p class="hint">о — отпуск, б — больничный, — — отметка без ухода. Выходные подсвечены.</p>';
+ $('#mxBox').innerHTML=h;
+ $('#sumBox').innerHTML=renderSummary(from,to);
+}
+function fmtDate(s){const p=s.split('-');return p[2]+'.'+p[1];}
+function renderSummary(from,to){
+ const rows=st.employees.map(e=>{
+  let h=0,l=0,o=0,dw=0,vo=0,si=0,eh=0;
+  const seen=new Set();
+  st.records.filter(r=>r.emp===e.id&&r.date>=from&&r.date<=to&&r.out).forEach(r=>{const c=computeDay(e.id,r.date);if(c.hours>0){h+=c.hours;eh+=c.eve;dw++;l+=c.late;o+=c.over;seen.add(r.date);}});
+  st.absences.filter(a=>a.emp===e.id&&a.date>=from&&a.date<=to).forEach(a=>{if(a.type==='отпуск')vo++;else si++;});
+  let missed=0;const d0=new Date(from+'T00:00:00'),d1=new Date(to+'T00:00:00');
+  for(let d=new Date(d0);d<=d1;d.setDate(d.getDate()+1)){const wd=(d.getDay()+6)%7;if(wd<5){const ds=dstr(d);
+   if(!seen.has(ds)&&!st.absences.some(a=>a.emp===e.id&&a.date===ds))missed++;}}
+  const pay=money(payPeriod(e,dw,money(h-eh),money(eh)));
+  return'<tr><td style="text-align:left">'+esc(e.name)+'</td><td>'+dw+'</td><td>'+h.toFixed(2).replace('.',',')+'</td><td>'+eh.toFixed(2).replace('.',',')+'</td><td>'+l+'</td><td>'+o+'</td><td>'+vo+'</td><td>'+si+'</td><td>'+missed+'</td><td style="text-align:right"><b>'+rub(pay)+'</b></td></tr>';
+ }).join('');
+ return '<div class="mwrap"><table class="mx"><tr><th>Сотрудник</th><th>Дней отраб.</th><th>Часов</th><th>Вечер, часов</th><th>Опоздания, мин</th><th>Перераб., мин</th><th>Отпуск</th><th>Больничный</th><th>Пропущено</th><th>Начислено</th></tr>'+(rows||'<tr><td colspan="10">Нет данных</td></tr>')+'</table></div>';
+}
+
+/* ---- XLSX (ручной сборщик, работает офлайн) ---- */
+function colName(n){let s='';while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26);}return s;}
+function cx(v){return typeof v==='number'?'<c r="'+v.r+'" s="'+v.s+'" t="n"><v>'+v.v+'</v></c>':(v.v===''?'<c r="'+v.r+'" s="'+v.s+'"/>':'<c r="'+v.r+'" s="'+v.s+'" t="inlineStr"><is><t xml:space="preserve">'+esc(v.v)+'</t></is></c>');}
+function makeZip(names,datas){
+ const enc=new TextEncoder();const chunks=[];const central=[];let offset=0;
+ const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0;}
+ function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=t[(c^u8[i])&0xFF]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+ for(let i=0;i<names.length;i++){
+  const name=enc.encode(names[i]),data=enc.encode(datas[i]),crc=crc32(data);
+  const lh=new DataView(new ArrayBuffer(30));
+  lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(6,0,true);lh.setUint16(8,0,true);lh.setUint16(10,0,true);lh.setUint16(12,0,true);lh.setUint32(14,crc,true);lh.setUint32(18,data.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,name.length,true);lh.setUint16(28,0,true);
+  chunks.push(new Uint8Array(lh.buffer),name,data);
+  const ch=new DataView(new ArrayBuffer(46));
+  ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(8,0,true);ch.setUint16(10,0,true);ch.setUint16(12,0,true);ch.setUint16(14,0,true);ch.setUint32(16,crc,true);ch.setUint32(20,data.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,name.length,true);ch.setUint16(30,0,true);ch.setUint16(32,0,true);ch.setUint16(34,0,true);ch.setUint16(36,0,true);ch.setUint32(38,0,true);ch.setUint32(42,offset,true);
+  central.push(new Uint8Array(ch.buffer),name);
+  offset+=30+name.length+data.length;
+ }
+ let cdSize=0;central.forEach(c=>cdSize+=c.length);
+ const end=new DataView(new ArrayBuffer(22));
+ end.setUint32(0,0x06054b50,true);end.setUint16(8,names.length,true);end.setUint16(10,names.length,true);end.setUint32(12,cdSize,true);end.setUint32(16,offset,true);end.setUint16(20,0,true);
+ chunks.push.apply(chunks,central);chunks.push(new Uint8Array(end.buffer));
+ return new Blob(chunks,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color indexed="64"/></left><right style="thin"><color indexed="64"/></right><top style="thin"><color indexed="64"/></top><bottom style="thin"><color indexed="64"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="9"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="2" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+function sheetXml(rows,cols){
+ let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>';
+ cols.forEach((w,i)=>{x+='<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>';});
+ x+='</cols><sheetData>';
+ rows.forEach((r,i)=>{x+='<row r="'+(i+1)+'">'+r.join('')+'</row>';});
+ return x+'</sheetData></worksheet>';
+}
+function workbookXml(sheets){
+ let sh='';sheets.forEach((s,i)=>{sh+='<sheet name="'+esc(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>';});
+ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sh+'</sheets></workbook>';
+}
+function relsXml(n){let r='';for(let i=1;i<=n;i++){r+='<Relationship Id="rId'+i+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+i+'.xml"/>';}
+ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+r+'</Relationships>';}
+function ctypesXml(n){let o='';for(let i=1;i<=n;i++){o+='<Override PartName="/xl/worksheets/sheet'+i+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';}
+ return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+o+'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';}
+function saveXlsx(sheetArr,fname){
+ const names=['[Content_Types].xml','_rels/.rels','xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/styles.xml'];
+ const datas=[
+  ctypesXml(sheetArr.length),
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  workbookXml(sheetArr),
+  relsXml(sheetArr.length),
+  STYLES];
+ sheetArr.forEach(s=>{names.push('xl/worksheets/sheet'+s.n+'.xml');datas.push(s.xml);});
+ const blob=makeZip(names,datas);
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+function timesheetRowsForSheet(from,to){
+ const m=buildMatrix(from,to);
+ const nd=m.days.length;const firstData=5;
+ const cols=[5,26,16];for(let i=0;i<nd;i++)cols.push(5.5);[11,9,10,12,12,13].forEach(w=>cols.push(w));
+ const rows=[];
+ const title1=[cx({r:'A1',s:8,v:fmtDate(from)+'–'+fmtDate(to)+'.'+from.slice(2,4)})];
+ const title2=[cx({r:'A2',s:8,v:st.settings.exportTitle})];
+ rows.push(title1,title2);
+ const wdRow=[],numRow=[];
+ const fixed=['','№ п.п.','ФИО сотрудника'];
+ wdRow.push(cx({r:'A3',s:1,v:''}),cx({r:'B3',s:1,v:''}),cx({r:'C3',s:1,v:''}));
+ numRow.push(cx({r:'A4',s:1,v:'№ п.п.'}),cx({r:'B4',s:1,v:'ФИО сотрудника'}),cx({r:'C4',s:1,v:'Должность'}));
+ m.days.forEach((d,ix)=>{
+  const r1=3,r2=4,cl=colName(3+ix+1);
+  wdRow.push(cx({r:cl+r1,s:d.wd>4?3:1,v:wdName(d.wd)}));
+  numRow.push(cx({r:cl+r2,s:d.wd>4?3:1,v:(d.mm===m.m0?d.n:d.n+'.'+(d.mm+1))}));
+ });
+ const tcols=['Итого часов','Вечер, часов','Итого смен','Опоздания, мин','Переработки, мин','Начислено'];
+ tcols.forEach((v,i)=>{const cl=colName(3+nd+i+1);wdRow.push(cx({r:cl+'3',s:1,v:''}));numRow.push(cx({r:cl+'4',s:1,v:v}));});
+ rows.push(wdRow,numRow);
+ m.rows.forEach(r=>{
+  const rr=firstData+r.i;
+  const row=[cx({r:'A'+rr,s:2,v:r.i}),cx({r:'B'+rr,s:5,v:r.name}),cx({r:'C'+rr,s:5,v:r.pos})];
+  r.cells.forEach((c,ix)=>{
+   const we=m.days[ix].wd>4;const cl=colName(3+ix+1)+rr;
+   if(c.k==='h')row.push(cx({r:cl,s:we?7:6,v:c.v}));
+   else if(we)row.push(cx({r:cl,s:4,v:c.v==='—'?c.v:c.v}));
+   else if(c.v==='—'||c.v==='о'||c.v==='б')row.push(cx({r:cl,s:2,v:c.v}));
+   else row.push(cx({r:cl,s:2,v:''}));
+  });
+  row.push(cx({r:colName(3+nd+1)+rr,s:6,v:r.tot.h}));
+  row.push(cx({r:colName(3+nd+2)+rr,s:6,v:r.tot.e||''}));
+  row.push(cx({r:colName(3+nd+3)+rr,s:2,v:r.tot.s}));
+  row.push(cx({r:colName(3+nd+4)+rr,s:2,v:r.tot.l}));
+  row.push(cx({r:colName(3+nd+5)+rr,s:2,v:r.tot.o}));
+  row.push(cx({r:colName(3+nd+6)+rr,s:2,v:r.tot.p||''}));
+  rows.push(row);
+ });
+ return[{n:1,name:sheetSafe(st.settings.exportTitle),xml:sheetXml(rows,cols)}];
+}
+function sheetSafe(s){s=(s||'Табель').replace(/[\\\/\?\*\[\]:]/g,' ').trim();return s.slice(0,31)||'Табель';}
+function summaryRowsForSheet(from,to){
+ const rows=[[cx({r:'A1',s:1,v:'Сотрудник'}),cx({r:'B1',s:1,v:'Должность'}),cx({r:'C1',s:1,v:'Дней отработано'}),cx({r:'D1',s:1,v:'Часов'}),cx({r:'E1',s:1,v:'Вечер, часов'}),cx({r:'F1',s:1,v:'Опоздания, мин'}),cx({r:'G1',s:1,v:'Переработки, мин'}),cx({r:'H1',s:1,v:'Отпуск'}),cx({r:'I1',s:1,v:'Больничный'}),cx({r:'J1',s:1,v:'Пропущено'}),cx({r:'K1',s:1,v:'Начислено, ₽'})]];
+ st.employees.forEach((e,i)=>{
+  let h=0,l=0,o=0,dw=0,vo=0,si=0,eh=0;const seen=new Set();
+  st.records.filter(r=>r.emp===e.id&&r.date>=from&&r.date<=to&&r.out).forEach(r=>{const c=computeDay(e.id,r.date);if(c.hours>0){h+=c.hours;eh+=c.eve;dw++;l+=c.late;o+=c.over;seen.add(r.date);}});
+  st.absences.filter(a=>a.emp===e.id&&a.date>=from&&a.date<=to).forEach(a=>{if(a.type==='отпуск')vo++;else si++;});
+  let missed=0;const d0=new Date(from+'T00:00:00'),d1=new Date(to+'T00:00:00');
+  for(let d=new Date(d0);d<=d1;d.setDate(d.getDate()+1)){const wd=(d.getDay()+6)%7;if(wd<5){const ds=dstr(d);
+   if(!seen.has(ds)&&!st.absences.some(a=>a.emp===e.id&&a.date===ds))missed++;}}
+  const pay=money(payPeriod(e,dw,money(h-eh),money(eh)));
+  const rr=i+2;
+  rows.push([cx({r:'A'+rr,s:5,v:e.name}),cx({r:'B'+rr,s:5,v:e.position||''}),cx({r:'C'+rr,s:2,v:dw}),cx({r:'D'+rr,s:6,v:Math.round(h*100)/100}),cx({r:'E'+rr,s:6,v:eh?Math.round(eh*100)/100:''}),cx({r:'F'+rr,s:2,v:l}),cx({r:'G'+rr,s:2,v:o}),cx({r:'H'+rr,s:2,v:vo}),cx({r:'I'+rr,s:2,v:si}),cx({r:'J'+rr,s:2,v:missed}),cx({r:'K'+rr,s:2,v:pay||''})]);
+ });
+ return[{n:1,name:'Сводка',xml:sheetXml(rows,[26,16,12,10,10,12,12,9,11,11,13])}];
+}
+function xDateLabel(from,to){const p1=from.split('-'),p2=to.split('-');return p1[2]+'.'+p1[1]+'-'+p2[2]+'.'+p2[1]+'.'+p2[0].slice(2);}
+$('#xXlsx').onclick=()=>{const[from,to]=jRange();if(!st.employees.length){toast('Сначала добавьте сотрудников');return;}saveXlsx(timesheetRowsForSheet(from,to),'Табель_'+xDateLabel(from,to)+'.xlsx');};
+$('#xSum').onclick=()=>{const[from,to]=jRange();saveXlsx(summaryRowsForSheet(from,to),'Сводка_'+xDateLabel(from,to)+'.xlsx');};
+$('#x_csv').onclick=()=>{
+ const[from,to]=jRange();
+ let csv='Дата;Сотрудник;Должность;Приход;Уход;Часов;Вечер часов;Опоздание мин;Переработка мин;Начислено\n';
+ st.records.filter(r=>r.date>=from&&r.date<=to).forEach(r=>{const e=empById(r.emp);const c=computeDay(r.emp,r.date);
+  csv+=[r.date,e?e.name:'',e?e.position||'':'',r.in,r.out||'',c.hours.toFixed(2).replace('.',','),c.eve?c.eve.toFixed(2).replace('.',','):'',c.late,c.over,e?money(payDay(e,c)):''].join(';')+'\n';});
+ const a=document.createElement('a');a.href='data:text/csv;charset=utf-8,\uFEFF'+encodeURIComponent(csv);a.download='tabel.csv';a.click();
+};
+
+/* ---- сотрудники ---- */
+let editId=null;
+$('#eAdd').onclick=()=>{
+ const n=$('#eName').value.trim();if(!n){toast('Введите имя');return;}
+ const rec={name:n,position:$('#ePos').value.trim(),rateType:$('#eRT').value,rate:+$('#eRate').value||0};
+ if($('#eRT').value==='hour'&&$('#eRateEve').value!=='')rec.rateEve=+$('#eRateEve').value;
+ if(editId){
+  const e=empById(editId);
+  if(e)Object.assign(e,rec);
+  editId=null;$('#eAdd').textContent='＋ Добавить';
+ }else{
+  st.employees.push({id:Date.now()+''+Math.floor(Math.random()*1e4),code:String(100000+Math.floor(Math.random()*900000)),...rec});
+ }
+ $('#eName').value='';$('#ePos').value='';$('#eRT').value='';$('#eRate').value='';$('#eRateEve').value='';
+ save();renderAll();toast('Сохранено');
+};
+
+const GFE=new Array(512),GFL=new Array(256);
+(function(){let x=1;for(let i=0;i<255;i++){GFE[i]=x;GFL[x]=i;x<<=1;if(x&0x100)x^=0x11d;}for(let i=255;i<512;i++)GFE[i]=GFE[i-255];})();
+function gmul(a,b){return (a&&b)?GFE[GFL[a]+GFL[b]]:0;}
+function rsEncode(data,nsym){
+ let g=[1];
+ for(let i=0;i<nsym;i++){const ng=new Array(g.length+1).fill(0);
+  for(let j=0;j<g.length;j++)ng[j]^=g[j];
+  for(let j=0;j<g.length;j++)ng[j+1]^=gmul(g[j],GFE[i]);
+  g=ng;}
+ const res=data.concat(new Array(nsym).fill(0));
+ for(let i=0;i<data.length;i++){const c=res[i];
+  if(c){for(let j=1;j<g.length;j++)res[i+j]^=gmul(g[j],c);}}
+ return res.slice(data.length);
+}
+function bch15_5(d5){let d=d5<<10;for(let i=14;i>=10;i--){if((d>>i)&1)d^=0x537<<(i-10);}return d&0x3ff;}
+function fmtCode(mask){const d5=mask;return ((d5<<10)|bch15_5(d5))^0x5412;}
+const QRTBL={1:[26,16],2:[44,28],3:[70,44]};
+const QRALIGN={1:[],2:[6,18],3:[6,22]};
+function qbit(v,n){const r=[];for(let i=n-1;i>=0;i--)r.push((v>>i)&1);return r;}
+function encodeData(text,nd){
+ const b=new TextEncoder().encode(text);
+ if(b.length>nd-2)throw new Error('too long');
+ let bits=qbit(4,4).concat(qbit(b.length,8));
+ for(const c of b)bits=bits.concat(qbit(c,8));
+ const total=nd*8;
+ bits=bits.concat(new Array(Math.min(4,total-bits.length)).fill(0));
+ while(bits.length%8)bits.push(0);
+ const out=[];for(let i=0;i<bits.length;i+=8)out.push(parseInt(bits.slice(i,i+8).join(''),2));
+ const pads=[0xEC,0x11];let pi=0;
+ while(out.length<nd)out.push(pads[pi++%2]);
+ return out;
+}
+function buildQR(text,mask){
+ if(mask===undefined)mask=0;
+ const b=new TextEncoder().encode(text);
+ let v=0;for(let k=1;k<=3;k++){if(b.length<=QRTBL[k][1]-2){v=k;break;}}
+ if(!v)throw new Error('too long');
+ const tot=QRTBL[v][0],nd=QRTBL[v][1],nsym=tot-nd;
+ const cw=encodeData(text,nd).concat(rsEncode(encodeData(text,nd),nsym));
+ const size=17+4*v;
+ const occ=Array.from({length:size},()=>new Array(size).fill(null));
+ function mark(r0,r1,c0,c1){
+  for(let r=Math.max(0,r0);r<=Math.min(size-1,r1);r++)
+   for(let c=Math.max(0,c0);c<=Math.min(size-1,c1);c++)occ[r][c]='f';
+ }
+ for(const[r0,c0]of[[0,0],[0,size-7],[size-7,0]])mark(r0-1,r0+7,c0-1,c0+7);
+ for(let i=0;i<size;i++){occ[6][i]='f';occ[i][6]='f';}
+ for(const rc of QRALIGN[v])
+  for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++){
+   if(rc+dr>=0&&rc+dr<size&&rc+dc>=0&&rc+dc<size)occ[rc+dr][rc+dc]='f';}
+ mark(8,8,0,8);mark(8,8,size-8,size-1);mark(0,8,8,8);mark(size-8,size-1,8,8);
+ occ[size-8][8]='f';
+ const order=[];let col=size-1,up=true;
+ while(col>0){
+  if(col===6)col-=1;
+  const n=size;
+  for(let k=0;k<n;k++){const r=up?n-1-k:k;
+   for(const c of[col,col-1])if(occ[r][c]===null)order.push([r,c]);}
+  up=!up;col-=2;
+ }
+ if(order.length!==tot*8)throw new Error('layout '+order.length);
+ let bits=[];for(const w of cw)bits=bits.concat(qbit(w,8));
+ const M=Array.from({length:size},()=>new Array(size).fill(0));
+ for(let i=0;i<size;i++){M[6][i]=i%2===0?1:0;M[i][6]=i%2===0?1:0;}
+ function finder(r0,c0){for(let r=0;r<7;r++)for(let c=0;c<7;c++)
+  M[r0+r][c0+c]=(r===0||r===6||c===0||c===6||(r>=2&&r<=4&&c>=2&&c<=4))?1:0;}
+ finder(0,0);finder(0,size-7);finder(size-7,0);
+ for(const rc of QRALIGN[v])
+  for(let dr=-2;dr<=2;dr++)for(let dc=-2;dc<=2;dc++)
+   M[rc+dr][rc+dc]=Math.max(Math.abs(dr),Math.abs(dc))!==1?1:0;
+ M[size-8][8]=1;
+ for(let i=0;i<order.length;i++){
+  const[r,c]=order[i];let bit=bits[i];
+  const inv=(mask===0&&(r+c)%2===0)||(mask===1&&r%2===0)||(mask===2&&c%3===0)||
+   (mask===3&&(r+c)%3===0)||(mask===4&&(Math.floor(r/2)+Math.floor(c/3))%2===0)||
+   (mask===5&&(r*c)%2+(r*c)%3===0)||(mask===6&&((r*c)%2+(r*c)%3)%2===0)||
+   (mask===7&&((r+c)%2+(r*c)%3)%2===0);
+  M[r][c]=inv?bit^1:bit;
+ }
+ const fmt=fmtCode(mask);
+ const pos1=[[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+ const pos2=[[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],
+  [8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+ for(const lst of[pos1,pos2])for(let i=0;i<15;i++)M[lst[i][0]][lst[i][1]]=(fmt>>(14-i))&1;
+ return{M,size};
+}
+
+function showQR(emp){
+ const q=buildQR(emp.code,0);
+ const sc=16,bd=4,px=(q.size+2*bd)*sc;
+ const cv=document.createElement('canvas');cv.width=px;cv.height=px;
+ const cx=cv.getContext('2d');
+ cx.fillStyle='#ffffff';cx.fillRect(0,0,px,px);
+ cx.fillStyle='#000000';
+ for(let r=0;r<q.size;r++)for(let c=0;c<q.size;c++)if(q.M[r][c])cx.fillRect((c+bd)*sc,(r+bd)*sc,sc,sc);
+ const url=cv.toDataURL('image/png');
+ const w=window.open('','_blank');
+ w.document.write('<html><head><title>QR</title></head><body style="text-align:center;font-family:sans-serif"><h2>'+esc(emp.name)+'</h2><p>'+esc(emp.position||'')+'</p><img src="'+url+'" style="width:320px;height:320px" onload="window.print()"><p>Код: <b>'+esc(emp.code)+'</b></p><p>Печать: Ctrl+P. Бейдж: сотрудник показывает его камере.</p></body></html>');
+ w.document.close();
+}
+function renderEmployees(){
+ $('#eList').innerHTML=st.employees.length?st.employees.map(e=>{
+  let rate='';
+  if(e.rateType==='shift')rate=' <span class="tag">'+(+e.rate||0)+' ₽/смена</span>';
+  else if(e.rateType==='hour')rate=' <span class="tag">'+(+e.rate||0)+' ₽/ч'+(e.rateEve!=null&&e.rateEve!==''?' · вечер '+(+e.rateEve)+' ₽/ч':'')+'</span>';
+  return '<div class="rec"><span><b>'+esc(e.name)+'</b>'+(e.position?' — '+esc(e.position):'')+' <span class="tag tg-ok">код '+e.code+'</span>'+rate+'</span>'+
+  '<span><button class="mini" data-qr="'+e.id+'">QR</button> <button class="mini" data-eemp="'+e.id+'">✎</button> <button class="mini" data-demp="'+e.id+'">🗑</button></span></div>';}).join(''):'<p class="empty">Сотрудников нет</p>';
+ $('#eList').querySelectorAll('[data-qr]').forEach(b=>b.onclick=()=>showQR(empById(b.dataset.qr)));
+ $('#eList').querySelectorAll('[data-eemp]').forEach(b=>b.onclick=()=>{
+  const e=empById(b.dataset.eemp);if(!e)return;
+  editId=e.id;
+  $('#eName').value=e.name;$('#ePos').value=e.position||'';
+  $('#eRT').value=e.rateType||'';$('#eRate').value=e.rate||'';$('#eRateEve').value=(e.rateEve!=null&&e.rateEve!=='')?e.rateEve:'';
+  $('#eAdd').textContent='💾 Сохранить правку';
+  document.querySelector('#tab-emp').scrollIntoView({behavior:'smooth'});
+  toast('Правьте поля выше и жмите «Сохранить правку»');
+ });
+ $('#eList').querySelectorAll('[data-demp]').forEach(b=>b.onclick=()=>{
+  if(!confirm('Удалить сотрудника? Его записи журнала останутся.'))return;
+  st.employees=st.employees.filter(e=>e.id!==b.dataset.demp);save();renderAll();
+ });
+ const sel=$('#jEmp');const cur=sel.value;
+ sel.innerHTML='<option value="">Все сотрудники</option>'+st.employees.map(e=>'<option value="'+e.id+'">'+esc(e.name)+'</option>').join('');
+ sel.value=cur;
+ const s=st.settings;
+ $('#sDs').value=s.dayStart;$('#sDe').value=s.dayEnd;$('#sLs').value=s.lunchStart;$('#sLe').value=s.lunchEnd;
+ $('#sGrace').value=s.grace;$('#sMin').value=s.minShift;$('#sTitle').value=s.exportTitle;
+ $('#sEve').value=s.eveStart||'18:00';
+ $('#sRound').value=(s.round===undefined?15:s.round);
+}
+$('#sSave').onclick=()=>{
+ st.settings={dayStart:$('#sDs').value||'09:00',dayEnd:$('#sDe').value||'18:00',lunchStart:$('#sLs').value||'13:00',lunchEnd:$('#sLe').value||'14:00',eveStart:$('#sEve').value||'18:00',grace:+$('#sGrace').value||0,minShift:+$('#sMin').value||60,round:(($('#sRound').value==='')?15:Math.max(0,+$('#sRound').value||0)),exportTitle:$('#sTitle').value.trim()||'Цех 1'};
+ save();renderAll();toast('Настройки сохранены');
+};
+
+/* ---- копия ---- */
+$('#bSave').onclick=()=>{
+ const a=document.createElement('a');
+ a.href='data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(st,null,1));
+ a.download='tabel_backup_'+dstr(new Date())+'.json';a.click();toast('Копия сохранена в «Загрузки»');
+};
+$('#bFile').onchange=e=>{
+ const f=e.target.files[0];if(!f)return;
+ const rd=new FileReader();
+ rd.onload=()=>{try{
+  const d=JSON.parse(rd.result);
+  if(!d.employees||!d.records)throw new Error('bad');
+  st=Object.assign({employees:[],records:[],absences:[],settings:Object.assign({},DEF)},d);
+  if(!st.absences)st.absences=[];if(!st.settings.exportTitle)st.settings.exportTitle=DEF.exportTitle;
+if(!st.settings.eveStart)st.settings.eveStart=DEF.eveStart;
+if(st.settings.round===undefined)st.settings.round=15;
+  save();renderAll();toast('Копия восстановлена');
+ }catch(err){toast('Файл копии не читается');}};
+ rd.readAsText(f);
+};
+
+/* ---- сегодня ---- */
+function renderToday(){
+ const date=dstr(new Date());
+ const list=st.employees.map(e=>{
+  const r=st.records.find(x=>x.emp===e.id&&x.date===date);
+  if(!r)return'<div class="rec"><span>'+esc(e.name)+'</span><span class="tag tg-ok">нет отметок</span></div>';
+  const c=computeDay(e.id,date);
+  return'<div class="rec"><span><b>'+esc(e.name)+'</b> — '+r.in+(r.out?' — '+r.out:'')+' '+recTags(r)+'</span><span class="tag tg-ok">'+(r.out?c.hours.toFixed(2).replace('.',',')+' ч':'на смене')+'</span></div>';
+ }).join('');
+ $('#todayList').innerHTML=list||'<p class="empty">Сотрудников нет</p>';
+}
+function renderAll(){renderJournal();renderMatrix();renderEmployees();renderToday();}
+
+/* ---- облако Firebase (основной) ---- */
+let fbRef=null,fbReady=false,fbEcho=null,fbPushT=null,fbGotFirst=false;
+function fbCfgRead(){try{return JSON.parse(localStorage.getItem('fbCfg')||'null')}catch(e){return null}}
+function fbStatus(m,ok){const el=$('#fbStat');if(el){el.textContent=m;el.style.color=ok?'#2e7d32':'#c62828';}}
+function fbLoad(cb){
+ const base='https://www.gstatic.com/firebasejs/8.10.1/';
+ let i=0;const seq=['firebase-app.js','firebase-auth.js','firebase-database.js'];
+ const step=()=>{if(i>=seq.length)return cb();
+  const s=document.createElement('script');s.src=base+seq[i++];
+  s.onload=step;s.onerror=()=>fbStatus('Не удалось загрузить Firebase — проверьте интернет');
+  document.head.appendChild(s);};
+ step();
+}
+function fbConnect(){
+ const key=($('#fbKey').value||'').trim(),url=($('#fbUrl').value||'').trim(),pid=($('#fbPid').value||'').trim();
+ if(!key||!url||!pid){fbStatus('Заполните все три поля: apiKey, databaseURL, projectId');return;}
+ localStorage.setItem('fbCfg',JSON.stringify({key:key,url:url,pid:pid}));
+ fbStatus('Подключение…');
+ fbLoad(()=>{
+  try{
+   if(!firebase.apps.length)firebase.initializeApp({apiKey:key,databaseURL:url,projectId:pid});
+   firebase.auth().onAuthStateChanged(u=>{
+    if(!u){firebase.auth().signInAnonymously().catch(e=>{
+      const c=(e&&e.code)||'';
+      fbStatus(c.indexOf('operation-not-allowed')>=0||c.indexOf('configuration-not-found')>=0?'Отказ входа: включите способ входа Anonymous в Authentication (Firebase)':'Ошибка входа: '+c);
+    });return;}
+    fbReady=true;
+    fbRef=firebase.database().ref('tabel');
+    fbRef.on('value',fbOnValue,fbOnError);
+    fbStatus('Подключено ✓ — синхронизация включена',true);
+   });
+  }catch(e){fbStatus('Ошибка подключения: '+e.message);}
+ });
+}
+function fbOnValue(snap){
+ const v=snap.val();
+ if(!fbGotFirst){
+  fbGotFirst=true;
+  if(!v||!v.ts||!v.data){fbPush();return;}
+ }
+ if(!v||!v.ts||!v.data)return;
+ if(v.ts===fbEcho){fbEcho=null;return;}
+ if((st.ts||0)>v.ts){scheduleFb();return;}
+ try{
+  const d=JSON.parse(v.data);
+  if(d&&d.employees){
+   st.employees=d.employees||[];st.records=d.records||[];st.absences=d.absences||[];
+   st.settings=Object.assign({},DEF,d.settings||{});
+   st.ts=v.ts;
+   localStorage.setItem('tabel_v4',JSON.stringify(st));
+   renderAll();fbStatus('Обновлено из облака ✓',true);
+  }
+ }catch(e){}
+}
+function fbOnError(err){
+ const c=(err&&err.code)||'';
+ fbStatus(c.indexOf('permission_denied')>=0?'Отказ доступа: проверьте правила базы (Rules) — read/write для auth != null':'Ошибка базы: '+c);
+}
+function fbPayload(){
+ const d={employees:st.employees,records:st.records,absences:st.absences,settings:st.settings};
+ if(!st.ts)st.ts=Date.now();
+ return{ts:st.ts,data:JSON.stringify(d)};
+}
+function fbPush(){
+ if(!fbReady||!fbRef)return;
+ const p=fbPayload();fbEcho=p.ts;
+ fbRef.set(p).catch(e=>fbStatus('Ошибка отправки: '+((e&&e.code)||e)));
+}
+function scheduleFb(){if(!fbReady)return;clearTimeout(fbPushT);fbPushT=setTimeout(fbPush,1200);}
+$('#fbConnect').onclick=fbConnect;
+(function(){const c=fbCfgRead();if(c){$('#fbKey').value=c.key||'';$('#fbUrl').value=c.url||'';$('#fbPid').value=c.pid||'';fbConnect();}})();
+
+/* ---- install ---- */
+let deferredPrompt=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;$('#installBtn').hidden=false;});
+$('#installBtn').onclick=()=>{if(deferredPrompt){deferredPrompt.prompt();deferredPrompt=null;}};
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+function cloudData(){return JSON.stringify({employees:st.employees,records:st.records,absences:st.absences,settings:st.settings,savedAt:new Date().toISOString()});}
+function cloudGetId(){return ($('#cloudId')?$('#cloudId').value:'').trim()||(localStorage.getItem('cloudId')||'').trim();}
+function pantryId(){return ($('#pantryId')?$('#pantryId').value:'').trim()||localStorage.getItem('pantryId')||'';}
+const CLOUD_BASES=['https://api.jsonblob.com/api/jsonBlob','https://jsonblob.com/api/jsonBlob'];
+function cloudBases(){const s=(localStorage.getItem('cloudBase')||'').trim();if(!s)return CLOUD_BASES;const rest=CLOUD_BASES.filter(b=>b!==s);return [s].concat(rest);}
+function pantryUrl(){return 'https://getpantry.cloud/apiv1/pantry/'+encodeURIComponent(pantryId())+'/basket/tabel';}
+function cloudExtractId(r){
+ const hs=['X-JsonBlob-Id','x-jsonblob','X-jsonblob','Location','location'];
+ for(let i=0;i<hs.length;i++){const v=(r.headers.get(hs[i])||'').trim();if(v)return v.split('/').filter(Boolean).pop();}
+ try{const u=(r.url||'').trim();if(u){const p=u.split('/').filter(Boolean).pop();if(p&&/^[0-9a-f-]{8,}$/i.test(p))return p;}}catch(e){}
+ return '';
+}
+let CLOUD_TIMEOUT=15000;
+function cloudFetch(url,opt){
+ const ctl=('AbortController' in self)?new AbortController():null;
+ const tm=ctl?setTimeout(function(){ctl.abort();},CLOUD_TIMEOUT):null;
+ const o=opt||{};
+ if(ctl)o.signal=ctl.signal;
+ return fetch(url,o).finally(function(){if(tm)clearTimeout(tm);});
+}
+function netMsg(e){
+ if(e&&e.name==='AbortError')return 'нет ответа за '+Math.round(CLOUD_TIMEOUT/1000)+' с (тайм-аут)';
+ if(typeof navigator!=='undefined'&&navigator.onLine===false)return 'нет интернета на устройстве';
+ return 'сервис не отвечает из вашей сети';
+}
+async function cloudSend(){
+ const id=cloudGetId();
+ let lastErr='';
+ for(const base of cloudBases()){
+  try{
+   const r=await cloudFetch(base+(id?'/'+id:''),{method:id?'PUT':'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:cloudData()});
+   if(!r.ok){lastErr='jsonblob ответил '+r.status;continue;}
+   let nid=id;
+   if(!id){nid=cloudExtractId(r);if(!nid){lastErr='ID не получен от сервиса';continue;}$('#cloudId').value=nid;}
+   localStorage.setItem('cloudId',nid);
+   localStorage.setItem('cloudBase',base);
+   localStorage.setItem('cloudProv','jsonblob');
+   toast('⬆ Отправлено. ID облака: '+nid);
+   return;
+  }catch(e){lastErr=netMsg(e);}
+ }
+ const pid=pantryId();
+ if(pid){
+  try{
+   const r=await cloudFetch(pantryUrl(),{method:'PUT',headers:{'Content-Type':'application/json'},body:cloudData()});
+   if(r.ok){localStorage.setItem('pantryId',pid);localStorage.setItem('cloudProv','pantry');localStorage.removeItem('cloudBase');toast('⬆ Отправлено через Pantry');return;}
+   lastErr='Pantry ответил '+r.status;
+  }catch(e){lastErr='Pantry: '+netMsg(e);}
+ }else if(lastErr==='сервис не отвечает из вашей сети'){
+  lastErr+=' — включите другую сеть (мобильный интернет вместо Wi-Fi или наоборот) и нажмите ещё раз; либо создайте запасное хранилище Pantry на getpantry.cloud и вставьте его ID в поле ниже';
+ }
+ toast('Облако: не отправлено — '+lastErr+(id?'':' (ID не создан, нажмите ещё раз)'));
+}
+async function cloudLoad(){
+ const id=cloudGetId();
+ const pid=pantryId();
+ if(!id&&!pid){toast('Сначала отправьте данные или введите ID облака');return;}
+ let lastErr='';
+ if(id){
+  for(const base of cloudBases()){
+   try{
+    const r=await cloudFetch(base+'/'+id,{headers:{'Accept':'application/json'}});
+    if(r.status===404){lastErr='блоб с таким ID не найден';continue;}
+    if(!r.ok){lastErr='jsonblob ответил '+r.status;continue;}
+    applyCloud(await r.json());
+    localStorage.setItem('cloudId',id);
+    localStorage.setItem('cloudBase',base);
+    localStorage.setItem('cloudProv','jsonblob');
+    toast('⬇ Загружено из облака');
+    return;
+   }catch(e){lastErr=netMsg(e);}
+  }
+ }
+ if(pid){
+  try{
+   const r=await cloudFetch(pantryUrl(),{headers:{'Accept':'application/json'}});
+   if(r.ok){applyCloud(await r.json());localStorage.setItem('pantryId',pid);localStorage.setItem('cloudProv','pantry');localStorage.removeItem('cloudBase');toast('⬇ Загружено из облака (Pantry)');return;}
+   lastErr='Pantry ответил '+r.status;
+  }catch(e){lastErr='Pantry: '+netMsg(e);}
+ }
+ toast('Облако: не загружено — '+lastErr);
+}
+function applyCloud(d){
+ st.employees=d.employees||st.employees;
+ st.records=d.records||st.records;
+ st.absences=d.absences||st.absences;
+ st.settings=Object.assign({},st.settings,d.settings||{});
+ localStorage.setItem('tabel_v4',JSON.stringify(st));
+ renderAll();
+}
+async function cloudPing(){
+ const res=[];
+ for(const base of cloudBases()){
+  const host=base.replace('https://','').split('/')[0];
+  try{const r=await cloudFetch('https://'+host+'/',{method:'GET'});res.push(host+': '+(r.ok?'доступен':'ответил '+r.status));}
+  catch(e){res.push(host+': '+netMsg(e));}
+ }
+ try{const r=await cloudFetch('https://getpantry.cloud/',{method:'GET'});res.push('getpantry.cloud: '+(r.ok?'доступен':'ответил '+r.status));}
+ catch(e){res.push('getpantry.cloud: '+netMsg(e));}
+ toast('Связь — '+res.join(' | '));
+}
+$('#cloudSend').onclick=cloudSend;
+$('#cloudLoad').onclick=cloudLoad;
+$('#cloudPing').onclick=cloudPing;
+if(localStorage.getItem('cloudId'))$('#cloudId').value=localStorage.getItem('cloudId');
+if(localStorage.getItem('pantryId')&&$('#pantryId'))$('#pantryId').value=localStorage.getItem('pantryId');
+renderAll();
+</script>
+</body>
+</html>
