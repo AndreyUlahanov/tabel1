@@ -1,4 +1,4 @@
-const CACHE = "tabel-v27";
+const CACHE = "tabel-v30";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
